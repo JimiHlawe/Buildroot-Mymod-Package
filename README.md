@@ -1,25 +1,28 @@
 
 # Buildroot Mymod Package
 
-A simple Buildroot package for Raspberry Pi 5.
+A simple kernel module package for Raspberry Pi 5.
 
-The package downloads mymod from GitHub,
-builds it as a Linux Kernel Module,
-and installs it into the target filesystem.
+Version 1.0
 
-## Files
+Added open and release operations and statistics.
 
-- Config.in - Package configuration
-- mymod.mk - Download and build instructions
-- mymod.hash - File checksum
-- external.desc - External tree information
-- external.mk - Includes package Makefiles
+Version 1.1
 
-## Build
+Added read and write operations with a memory buffer.
+The offset is updated after reading and writing.
+Added test_read.c and test_write.c.
 
-1. Connect the external tree to Buildroot.
-2. Enable mymod in menuconfig.
-3. Run `make mymod`.
+Version 1.2
 
-The compiled module is installed under
-`output/target/lib/modules/`.
+Added ioctl commands to get and clear statistics.
+Added a shared header file and test_ioctl.c.
+
+Build:
+
+```
+make mymod-dirclean
+make mymod
+```
+
+The module and all test programs compiled successfully.
