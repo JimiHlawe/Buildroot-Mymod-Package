@@ -7,6 +7,7 @@
 #include <linux/device.h>
 #include <linux/err.h>
 #include <linux/uaccess.h>
+#include "mymod.h"
 
 #define BUFFER_SIZE 1024
 
@@ -14,12 +15,6 @@
 static dev_t dev_num;
 static struct cdev my_cdev;
 static struct class *my_class;
-
-// Statistics
-struct my_stats {
-    int opens;
-    int closes;
-};
 
 // Private data
 struct my_data {
@@ -117,6 +112,36 @@ static ssize_t my_write(struct file *filp,
     return count;
 }
 
+// IOCTL commands
+static long my_ioctl(struct file *filp,
+                     unsigned int cmd,
+                     unsigned long arg)
+{
+    struct my_data *data = filp->private_data;
+
+    switch (cmd) {
+
+    case MY_STATSGET:
+
+        if (copy_to_user((void __user *)arg,
+                         &data->stats,
+                         sizeof(struct my_stats)))
+            return -EFAULT;
+
+        return 0;
+
+    case MY_STATSCLR:
+
+        data->stats.opens = 0;
+        data->stats.closes = 0;
+
+        return 0;
+
+    default:
+        return -EINVAL;
+    }
+}
+
 // Device operations
 static const struct file_operations my_fops = {
     .owner = THIS_MODULE,
@@ -124,6 +149,7 @@ static const struct file_operations my_fops = {
     .release = my_release,
     .read = my_read,
     .write = my_write,
+    .unlocked_ioctl = my_ioctl,
 };
 
 static int __init mymod_init(void)
