@@ -6,6 +6,9 @@
 #include <linux/cdev.h>
 #include <linux/device.h>
 #include <linux/err.h>
+#include <linux/uaccess.h>
+
+#define BUFFER_SIZE 1024
 
 // Device number
 static dev_t dev_num;
@@ -18,16 +21,24 @@ struct my_stats {
     int closes;
 };
 
-static struct my_stats stats;
+// Private data
+struct my_data {
+    struct my_stats stats;
+    char buffer[BUFFER_SIZE];
+    size_t size;
+};
+
+static struct my_data device_data;
 
 // Called when opening the device
 static int my_open(struct inode *inode, struct file *filp)
 {
-    filp->private_data = &stats;
+    filp->private_data = &device_data;
 
-    stats.opens++;
+    device_data.stats.opens++;
 
-    printk(KERN_INFO "Open count: %d\n", stats.opens);
+    printk(KERN_INFO "Open count: %d\n",
+           device_data.stats.opens);
 
     return 0;
 }
@@ -35,13 +46,75 @@ static int my_open(struct inode *inode, struct file *filp)
 // Called when closing the device
 static int my_release(struct inode *inode, struct file *filp)
 {
-    struct my_stats *data = filp->private_data;
+    struct my_data *data = filp->private_data;
 
-    data->closes++;
+    data->stats.closes++;
 
-    printk(KERN_INFO "Close count: %d\n", data->closes);
+    printk(KERN_INFO "Close count: %d\n",
+           data->stats.closes);
 
     return 0;
+}
+
+// Read from the device
+static ssize_t my_read(struct file *filp, char __user *buff,
+                       size_t count, loff_t *offp)
+{
+    struct my_data *data = filp->private_data;
+
+    if (*offp < 0)
+        return -EINVAL;
+
+    // Check end of data
+    if (*offp >= data->size)
+        return 0;
+
+    // Check available data
+    if (count > data->size - *offp)
+        count = data->size - *offp;
+
+    // Copy data to user space
+    if (copy_to_user(buff, data->buffer + *offp, count))
+        return -EFAULT;
+
+    // Update offset
+    *offp += count;
+
+    return count;
+}
+
+// Write to the device
+static ssize_t my_write(struct file *filp,
+                        const char __user *buff,
+                        size_t count, loff_t *offp)
+{
+    struct my_data *data = filp->private_data;
+
+    if (*offp < 0)
+        return -EINVAL;
+
+    if (count == 0)
+        return 0;
+
+    // Check buffer space
+    if (*offp >= BUFFER_SIZE)
+        return -ENOSPC;
+
+    if (count > BUFFER_SIZE - *offp)
+        count = BUFFER_SIZE - *offp;
+
+    // Copy data from user space
+    if (copy_from_user(data->buffer + *offp, buff, count))
+        return -EFAULT;
+
+    // Update offset
+    *offp += count;
+
+    // Update data size
+    if (*offp > data->size)
+        data->size = *offp;
+
+    return count;
 }
 
 // Device operations
@@ -49,6 +122,8 @@ static const struct file_operations my_fops = {
     .owner = THIS_MODULE,
     .open = my_open,
     .release = my_release,
+    .read = my_read,
+    .write = my_write,
 };
 
 static int __init mymod_init(void)
